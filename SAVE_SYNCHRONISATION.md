@@ -102,8 +102,8 @@ interpretiert. Maximal 10.000 registrierte Farmen pro Metadatendokument.
 
 ## Bereichsauswahl und Zeitsemantik
 
-Pro registrierter Hauptfarm werden nur exakt `farm_<ID>_0.data` bis
-`farm_<ID>_5.data` berücksichtigt, ohne Rekursion, Common-Dateien oder `.bak`.
+Pro registrierter Hauptfarm werden nur exakt `farm_<ID>_<Index>.data` mit
+kanonischem nichtnegativem Index ohne feste Obergrenze berücksichtigt, ohne Rekursion, Common-Dateien oder `.bak`.
 Ein Bereich muss nicht bereits existieren. Der höchste gültige eingebettete
 Zeitpunkt aus Feld 16 gewinnt. Alle vier Referenzwerte stammen gemeinsam aus
 einer Bereichsdatei. Ein Save vor der Erstellungszeit der Farm wird ausgeschlossen,
@@ -216,7 +216,7 @@ dem Mac geprüft werden. Ein unsigned Build bestätigt diese Zugriffswege nicht.
 ## Versionsvertrauen
 
 `FT2VersionPolicy.confirmed` in TrackerCore.swift ist die zentrale Freigabeliste,
-aktuell `{347, 350, 352, 354}`. Höhere Versionen werden defensiv mit denselben Struktur-, Typ-,
+aktuell `{347, 350, 352, 354, 357}`. Höhere Versionen werden defensiv mit denselben Struktur-, Typ-,
 Datums- und Saisonprüfungen gelesen. Ältere unbekannte Versionen bleiben abgelehnt.
 Neue Typbytes werden nicht geraten. Eine Versionsnummer wird nur gemeldet, wenn
 sie tatsächlich aus dem Dokument gelesen werden konnte; ein beschädigter Gzip-

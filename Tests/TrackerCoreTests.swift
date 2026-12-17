@@ -42,6 +42,7 @@ struct TrackerCoreTests {
         try real350RegressionTests()
         try real352RegressionTests()
         try real354RegressionTests()
+        try real357RegressionTests()
         for index in [0, 5, 6, 8, 9, 42, Int.max] {
             check(FT2SaveAccess.isAreaFilename("farm_16_\(index).data", slot: 16), "dynamic plot index \(index)")
         }
@@ -147,7 +148,7 @@ struct TrackerCoreTests {
     }
 
     static func real350RegressionTests() throws {
-        check(FT2VersionPolicy.confirmed == [347, 350, 352, 354], "only empirically approved versions confirmed")
+        check(FT2VersionPolicy.confirmed == [347, 350, 352, 354, 357], "only empirically approved versions confirmed")
         check(!FT2VersionPolicy.isConfirmed(348) && !FT2VersionPolicy.isConfirmed(349)
               && FT2VersionPolicy.mayRead(348) && FT2VersionPolicy.mayRead(349), "intermediate versions remain unconfirmed probes")
         // Anonymized projections of original 350 snapshots analysed on 2026-10-10.
@@ -240,8 +241,8 @@ struct TrackerCoreTests {
     }
 
     static func real352RegressionTests() throws {
-        check(FT2VersionPolicy.confirmed == [347, 350, 352, 354], "only explicitly approved versions confirmed")
-        for version in [348, 349, 351, 353, 355] {
+        check(FT2VersionPolicy.confirmed == [347, 350, 352, 354, 357], "only explicitly approved versions confirmed")
+        for version in [348, 349, 351, 353, 355, 356, 358] {
             check(!FT2VersionPolicy.isConfirmed(version) && FT2VersionPolicy.mayRead(version),
                   "unconfirmed version \(version) remains a structural probe")
         }
@@ -357,20 +358,20 @@ struct TrackerCoreTests {
               && FarmSyncState.forFarm(catalog.farms[0]) == .lastStandNewVersion,
               "confirmed 352 still rejects invalid season data and preserves last valid reference")
         try FileManager.default.removeItem(at: bad)
-        try gzip(document(g: values[2].0, ticks: values[2].1 + 20_000_000, b: values[2].2, s: 4, version: 355)).write(to: bad)
+        try gzip(document(g: values[2].0, ticks: values[2].1 + 20_000_000, b: values[2].2, s: 4, version: 358)).write(to: bad)
         catalog.apply(try FT2SaveAccess.catalogSnapshot(in: root, now: now), sourceID: source)
-        check(catalog.farms[0].automaticReference == previous && catalog.farms[0].compatibility?.rejectedVersions == [355]
+        check(catalog.farms[0].automaticReference == previous && catalog.farms[0].compatibility?.rejectedVersions == [358]
               && FarmSyncState.forFarm(catalog.farms[0]) == .lastStandNewVersion,
-              "confirmed 352 cannot mask an incompatible future 355 plot")
+              "confirmed 352 cannot mask an incompatible future 358 plot")
         let records = catalog.farms
-        catalog.merge([], sourceID: source, metadataVersion: 355)
+        catalog.merge([], sourceID: source, metadataVersion: 358)
         check(catalog.farms.map(\.identity) == records.map(\.identity) && catalog.farms.map(\.registered) == records.map(\.registered)
               && catalog.farms.map(\.automaticReference) == records.map(\.automaticReference),
-              "future 355 missing metadata cannot unregister farms or erase references")
+              "future 358 missing metadata cannot unregister farms or erase references")
     }
 
     static func real354RegressionTests() throws {
-        // Timing scalars only, projected from local 352 and 354 snapshots.
+        // Timing scalars only, projected from local 352, 354 and 357 snapshots.
         let now = try TrackerClock.date(ticks: 639_310_605_120_000_000)
         let previous = try FT2SaveParser.parse(
             gzip(document(g: 77_821_529, ticks: 639_285_170_810_000_000,
@@ -409,6 +410,43 @@ struct TrackerCoreTests {
         check(catalog.farms.count == 1 && catalog.farms[0].identity == FarmIdentity(sourceID: source, slotIndex: 0, creationTime: created)
               && FarmSyncState.forFarm(catalog.farms[0]) == .synchronized,
               "confirmed 354 registry establishes the expected identity and synchronized state")
+    }
+
+    static func real357RegressionTests() throws {
+        // Only timing scalars from the newest local 354 and 357 plots.
+        let now = try TrackerClock.date(ticks: 639_331_429_020_000_000)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let areas = root.appendingPathComponent("farms")
+        try FileManager.default.createDirectory(at: areas, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let created: Int64 = 639_318_116_000_000_000
+        try metadataDocument([(0, created, "Test Farm")], version: 357).write(to: root.appendingPathComponent("farms.mlk"))
+        let old = gzip(document(g: 81_116_147, ticks: 639_318_117_000_000_000,
+                                b: 81_117_030, s: 2, version: 354))
+        let new = gzip(document(g: 82_447_349, ticks: 639_331_429_020_000_000,
+                                b: 82_448_130, s: 3, version: 357))
+        try new.write(to: areas.appendingPathComponent("farm_0_0.data"))
+        try old.write(to: areas.appendingPathComponent("farm_0_2.data"))
+        let previous = try FT2SaveParser.parse(old, sourceName: "farm_0_2.data", now: now)
+        let scan = try FT2SaveAccess.catalogSnapshot(in: root, now: now)
+        guard let latest = scan.readings?.first?.reference else {
+            return check(false, "357 reference missing")
+        }
+        check(scan.metadataVersion == 357 && latest.version == 357 && latest.sourceName == "farm_0_0.data",
+              "357 beats a later-written 354 plot by embedded time")
+        check(latest.nextBoundary - previous.nextBoundary == 1305 * 1020
+              && latest.state(at: now) == SeasonState(seasonIndex: 3, remaining: 781)
+              && previous.state(at: now) == latest.state(at: now), "354 to 357 continuity")
+        check(latest.state(at: now.addingTimeInterval(781)) == SeasonState(seasonIndex: 0, remaining: 1020),
+              "357 winter to spring")
+        var catalog = FarmCatalog()
+        catalog.selectSource(path: root.path, bookmark: Data([1]))
+        let source = catalog.activeSourceID!
+        catalog.apply(scan, sourceID: source, confirmedVersions: [347, 350, 352, 354])
+        check(catalog.farms.isEmpty, "357 metadata cannot create farms before approval")
+        catalog.apply(scan, sourceID: source)
+        check(catalog.farms.count == 1 && catalog.farms[0].identity == FarmIdentity(sourceID: source, slotIndex: 0, creationTime: created)
+              && FarmSyncState.forFarm(catalog.farms[0]) == .synchronized, "confirmed 357 registry and plot")
     }
 
     static func versionCompatibilityTests() throws {
